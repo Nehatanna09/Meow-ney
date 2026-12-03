@@ -593,6 +593,47 @@ label.f { display: flex; flex-direction: column; gap: 4px; font-size: 12px; colo
     return h;
   }
 
+  function csvCell(v, isText) {
+    var t = String(v == null ? "" : v);
+    if (isText && /^[=+\-@\t\r]/.test(t)) t = "'" + t;
+    return /[",\n\r]/.test(t) ? '"' + t.replace(/"/g, '""') + '"' : t;
+  }
+  function csvRow(a, textFrom) { return a.map(function (v, i) { return csvCell(v, i >= (textFrom || 0) && typeof v === "string"); }).join(","); }
+  function monthCsv(keys) {
+    var out = [], paid = 0, got = 0, mom = 0;
+    out.push(csvRow(["Date", "Name", "Category", "Type", "Amount (INR)", "Kind", "Note"]));
+    keys.forEach(function (k) {
+      (S.months[k] || []).slice().sort(function (a, b) { return (a.d || "9999") < (b.d || "9999") ? -1 : (a.d || "9999") > (b.d || "9999") ? 1 : 0; }).forEach(function (t) {
+        out.push(csvRow([t.d || "No date", t.name, t.cat, t.dir === "in" ? "Received" : "Paid", +t.amt || 0, KIND[t.kind] || "", t.note || ""], 1));
+        if (t.dir === "in") got += +t.amt || 0; else paid += +t.amt || 0;
+      });
+    });
+    out.push(""); out.push(csvRow(["Total paid", "", "", "", paid])); out.push(csvRow(["Total received (yours)", "", "", "", got])); out.push(csvRow(["Received minus paid", "", "", "", got - paid]));
+    var moms = S.meta.mom.filter(function (e) { return keys.indexOf(e.m) >= 0; });
+    if (moms.length) {
+      out.push(""); out.push(csvRow(["Mom's orders (not counted above)"])); out.push(csvRow(["Date", "Name", "", "", "Amount (INR)", "Passed on (INR)", "Note"]));
+      moms.forEach(function (e) { mom += +e.amt || 0; out.push(csvRow([e.d || "No date", e.name, "", "", +e.amt || 0, +e.passed || 0, e.note || ""], 1)); });
+      out.push(csvRow(["Total Mom's orders", "", "", "", mom]));
+    }
+    return "\ufeff" + out.join("\r\n");
+  }
+  function saveFile(name, text) {
+    var viaAnchor = function () {
+      var blob = new Blob([text], { type: "text/csv;charset=utf-8" }), url = URL.createObjectURL(blob), a = document.createElement("a");
+      a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(function () { URL.revokeObjectURL(url); }, 4000); toast("Downloading " + name);
+    };
+    try {
+      if (window.claude && window.claude.use) {
+        window.claude.use("downloads").then(function (d) {
+          if (!d) { viaAnchor(); return; }
+          d.save({ filename: name, data: text }).then(function () { toast("Saved " + name); }, function (e) { if (!e || e.code !== "declined") toast("Could not save the file"); });
+        }, viaAnchor);
+        return;
+      }
+    } catch (e) {}
+    viaAnchor();
+  }
   function viewXl() {
     if (!S.loaded) return loadingHtml();
     var keys = Object.keys(S.months).filter(function (k) { return (S.months[k] || []).length; });
@@ -600,11 +641,13 @@ label.f { display: flex; flex-direction: column; gap: 4px; font-size: 12px; colo
     keys.sort();
     if (!keys.length) return '<div class="card"><div class="hint">Nothing to show yet. Add an expense and it will appear here, one row per month.</div></div>';
     var rows = keys.map(function (k) { var mm = monthModel(k); return { k: k, mm: mm, mom: momTotals(k).inMonth }; });
+    var dlOpts = keys.slice().reverse().map(function (k) { return '<option value="' + k + '"' + (k === S.month ? " selected" : "") + '>' + esc(monthName(k)) + '</option>'; }).join("") + '<option value="all">All months together</option>';
+    var dl = '<div class="card"><h2>Download</h2><div class="hint">Get a month as a file that opens in Excel or Google Sheets.</div><select id="dl_month" aria-label="Month to download">' + dlOpts + '</select><button class="primary" data-act="dl">Download this month</button></div>';
     var used = {}; rows.forEach(function (r) { Object.keys(r.mm.byCat).forEach(function (c) { used[c] = 1; }); });
     var cats = CATS.filter(function (c) { return used[c]; }).concat(Object.keys(used).filter(function (c) { return CATS.indexOf(c) < 0; }));
     var tp = 0, tg = 0, tm = 0, tc = {};
     function cell(n, neg) { return '<td' + (neg && n < 0 ? ' class="neg"' : "") + '>' + (n ? inr(n) : "–") + '</td>'; }
-    var h = '<div class="card"><h2>Every month</h2><div class="hint">Swipe sideways to see more. Tap a month to open it.</div>' +
+    var h = dl + '<div class="card"><h2>Every month</h2><div class="hint">Swipe sideways to see more. Tap a month to open it.</div>' +
       '<div class="xl"><table><thead><tr><th>Month</th><th>Paid</th><th>Received</th><th>Left</th><th>Mom\'s</th></tr></thead><tbody>' +
       rows.map(function (r) { tp += r.mm.paid; tg += r.mm.got; tm += r.mom;
         return '<tr><td><button class="mlink" data-act="gom" data-m="' + r.k + '">' + esc(monthName(r.k)) + '</button></td>' + cell(r.mm.paid) + cell(r.mm.got) + cell(r.mm.got - r.mm.paid, true) + cell(r.mom) + '</tr>'; }).join("") +
@@ -729,6 +772,10 @@ label.f { display: flex; flex-direction: column; gap: 4px; font-size: 12px; colo
     var b = ev.target.closest("[data-act]"); if (!b) return;
     var a = b.dataset.act, id = b.dataset.id, i;
     if (a !== "del-tx" && a !== "del-mom" && a !== "del-rep") S.confirm = null;
+    if (a === "dl") {
+      var dm = $("dl_month").value, ks = dm === "all" ? Object.keys(S.months).filter(function (k) { return (S.months[k] || []).length; }).sort() : [dm];
+      saveFile("Meowney_" + (dm === "all" ? "all-months" : dm) + ".csv", monthCsv(ks)); return;
+    }
     if (a === "bk-copy") {
       var txt = JSON.stringify({ app: "meowney", v: 1, meta: S.meta, months: S.months }), ta = $("bk_text");
       var fallback = function () { ta.value = txt; ta.focus(); ta.select(); toast("Select the text and copy it"); };
