@@ -442,6 +442,7 @@ label.f { display: flex; flex-direction: column; gap: 4px; font-size: 12px; colo
   function viewHome() {
     if (!S.loaded) return loadingHtml();
     var mm = monthModel(S.month), mt = momTotals(S.month), h = "", i;
+    if (emptyAll()) h += '<div class="card"><h2>Moving from another copy?</h2><div class="hint">Paste your copied data here to bring everything over. Otherwise just start adding.</div><textarea id="bk_text" rows="3" placeholder="Paste your data here" aria-label="Paste your data"></textarea><button class="primary" data-act="bk-restore">Restore my data</button></div>';
     var due = S.meta.rep.map(function (r) { var d = nextDue(r); return d && r.freq !== "daily" ? { r: r, d: d, dl: daysLeft(d) } : null; })
       .filter(Boolean).sort(function (a, b) { return a.d - b.d; });
     if (isOver(ymd(today)) && S.month === monthKey(today)) h += '<div class="alert"><span>Heads up! Today\'s spending is over your ' + inr(dayLimit()) + ' daily limit</span><span>' + inr(dayOnce(ymd(today))) + '</span></div>';
