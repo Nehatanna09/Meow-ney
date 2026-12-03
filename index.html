@@ -52,9 +52,10 @@ button { cursor: pointer; }
 .app { max-width: 640px; margin: 0 auto; display: flex; flex-direction: column; gap: 14px; }
 
 .top { display: flex; flex-direction: column; gap: 10px; }
-.logo { display: flex; align-items: center; gap: 6px; line-height: 1.1; font-size: 21px; white-space: nowrap; min-width: 0; }
+.logo { display: flex; align-items: center; gap: 6px; line-height: 1.1; font-size: 19px; white-space: nowrap; min-width: 0; }
 .brand { align-items: center !important; }
-.catico svg { width: 38px; height: 37px; display: block; flex: none; }
+.brand > span { flex: none; text-align: right; font-size: 12px; }
+.catico svg { width: 34px; height: 33px; display: block; flex: none; }
 .logo.big { justify-content: center; flex-direction: column; text-align: center; font-size: 28px; }
 .logo.big .catico svg { width: 96px; height: 92px; }
 .brand { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
@@ -275,7 +276,7 @@ label.f { display: flex; flex-direction: column; gap: 4px; font-size: 12px; colo
   function toast(t) { var el = $("toast"); el.textContent = t; el.classList.add("on"); clearTimeout(toastTimer); toastTimer = setTimeout(function () { el.classList.remove("on"); }, 2200); }
   function writeDoc(path, data) {
     mirror();
-    if (!db) { setStatus("Saved on this device"); return; }
+    if (!db) { setStatus("Saved here"); return; }
     setStatus("Saving…");
     var snap = JSON.parse(JSON.stringify(data));
     chains[path] = (chains[path] || Promise.resolve()).then(function () { return db.doc(path).set(snap); })
@@ -440,7 +441,6 @@ label.f { display: flex; flex-direction: column; gap: 4px; font-size: 12px; colo
   }
   function viewHome() {
     if (!S.loaded) return loadingHtml();
-    if (emptyAll()) return emptyHtml();
     var mm = monthModel(S.month), mt = momTotals(S.month), h = "", i;
     var due = S.meta.rep.map(function (r) { var d = nextDue(r); return d && r.freq !== "daily" ? { r: r, d: d, dl: daysLeft(d) } : null; })
       .filter(Boolean).sort(function (a, b) { return a.d - b.d; });
@@ -881,14 +881,14 @@ label.f { display: flex; flex-direction: column; gap: 4px; font-size: 12px; colo
   (async function () {
     try {
       var c = window.claude;
-      if (!c || !c.use) { setStatus("Saved on this device"); afterData(); return; }
+      if (!c || !c.use) { setStatus("Saved here"); afterData(); return; }
       var d = await c.use("db");
-      if (!d) { setStatus("Saved on this device"); afterData(); return; }
+      if (!d) { setStatus("Saved here"); afterData(); return; }
       db = d;
       loadTimer = setTimeout(function () { setStatus("Can't reach saved data yet"); }, 10000);
       var gotMeta = false, gotMonths = false;
       function ready() { if (gotMeta && gotMonths) afterData(); }
-      function fail() { clearTimeout(loadTimer); db = null; setStatus("Saved on this device"); afterData(); }
+      function fail() { clearTimeout(loadTimer); db = null; setStatus("Saved here"); afterData(); }
       db.doc("kharcha/meta").onSnapshot(function (s) {
         if (!s.metadata.fromCache) { clearTimeout(loadTimer); if (!s.metadata.hasPendingWrites) setStatus("Saved"); }
         if (s.exists) S.meta = normMeta(JSON.parse(JSON.stringify(s.data())));
@@ -899,7 +899,7 @@ label.f { display: flex; flex-direction: column; gap: 4px; font-size: 12px; colo
         q.docs.forEach(function (x) { var dd = x.data(); m[x.id] = Array.isArray(dd.items) ? JSON.parse(JSON.stringify(dd.items)) : []; });
         S.months = m; gotMonths = true; ready();
       }, fail);
-    } catch (e) { setStatus("Saved on this device"); afterData(); }
+    } catch (e) { setStatus("Saved here"); afterData(); }
   })();
 })();
 </script>
